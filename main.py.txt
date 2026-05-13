@@ -1,0 +1,352 @@
+import abc
+import logging
+
+# configuración logs
+logging.basicConfig(
+    filename="logs.txt",
+    level=logging.INFO,
+    format="%(asctime)s - %(levelname)s - %(message)s"
+)
+
+# excepciones personalizadas
+
+class ClienteError(Exception):
+    pass
+
+class ServicioError(Exception):
+    pass
+
+class ReservaError(Exception):
+    pass
+
+
+# clase abstracta general
+
+class Entidad(abc.ABC):
+
+    @abc.abstractmethod
+    def validar(self):
+        pass
+
+
+# cliente
+
+class Cliente(Entidad):
+
+    def __init__(self, nombre, email):
+        self.__nombre = nombre
+        self.__email = email
+        self.validar()
+
+    def validar(self):
+
+        if not self.__nombre.strip():
+            raise ClienteError("Nombre vacío")
+
+        if "@" not in self.__email:
+            raise ClienteError("Correo inválido")
+
+    @property
+    def nombre(self):
+        return self.__nombre
+
+    @property
+    def email(self):
+        return self.__email
+
+    def __str__(self):
+        return f"{self.__nombre} ({self.__email})"
+
+
+# servicio abstracto
+
+class Servicio(Entidad, abc.ABC):
+
+    def __init__(self, nombre, costo_base):
+
+        self.nombre = nombre
+        self.costo_base = costo_base
+        self.disponible = True
+
+        self.validar()
+
+    def validar(self):
+
+        if not self.nombre.strip():
+            raise ServicioError("Nombre inválido")
+
+        if not isinstance(self.costo_base, (int, float)):
+            raise ServicioError("Costo inválido")
+
+        if self.costo_base <= 0:
+            raise ServicioError("Costo debe ser mayor a 0")
+
+    @abc.abstractmethod
+    def calcular_costo(self, *args, **kwargs):
+        pass
+
+    @abc.abstractmethod
+    def describir(self):
+        pass
+
+    def __str__(self):
+        return f"{self.nombre}"
+
+
+# servicios especializados
+
+class ReservaSala(Servicio):
+
+    def calcular_costo(self, horas=1, impuestos=0.19):
+
+        if not isinstance(horas, (int, float)):
+            raise ServicioError("Horas inválidas")
+
+        return self.costo_base * horas * (1 + impuestos)
+
+    def describir(self):
+        return "Servicio de reserva de salas empresariales"
+
+
+class AlquilerEquipo(Servicio):
+
+    def calcular_costo(self, dias=1, descuento=0):
+
+        if not isinstance(dias, (int, float)):
+            raise ServicioError("Días inválidos")
+
+        if descuento < 0:
+            raise ServicioError("Descuento inválido")
+
+        return (self.costo_base * dias) - descuento
+
+    def describir(self):
+        return "Servicio de alquiler de equipos tecnológicos"
+
+
+class AsesoriaEspecializada(Servicio):
+
+    def calcular_costo(self, horas=1, tarifa_extra=50):
+
+        if not isinstance(horas, (int, float)):
+            raise ServicioError("Horas inválidas")
+
+        return (self.costo_base * horas) + tarifa_extra
+
+    def describir(self):
+        return "Servicio de asesoría especializada"
+
+
+# reserva
+
+class Reserva(Entidad):
+
+    def __init__(self, cliente, servicio, duracion):
+
+        self.cliente = cliente
+        self.servicio = servicio
+        self.duracion = duracion
+        self.estado = "Pendiente"
+
+        self.validar()
+
+    def validar(self):
+
+        if not isinstance(self.cliente, Cliente):
+            raise ReservaError("Cliente inválido")
+
+        if not isinstance(self.servicio, Servicio):
+            raise ReservaError("Servicio inválido")
+
+        if self.duracion <= 0:
+            raise ReservaError("Duración inválida")
+
+        if not self.servicio.disponible:
+            raise ReservaError("Servicio no disponible")
+
+    def confirmar(self):
+
+        try:
+
+            costo = self.servicio.calcular_costo(self.duracion)
+
+        except Exception as e:
+
+            logging.error(f"Error confirmando reserva: {e}")
+
+            raise ReservaError(
+                "No fue posible confirmar la reserva"
+            ) from e
+
+        else:
+
+            self.estado = "Confirmada"
+
+            logging.info(
+                f"Reserva confirmada -> "
+                f"{self.cliente} | "
+                f"{self.servicio} | "
+                f"Costo: {costo}"
+            )
+
+            return costo
+
+        finally:
+
+            logging.info(
+                f"Proceso finalizado para {self.cliente}"
+            )
+
+    def cancelar(self):
+
+        self.estado = "Cancelada"
+
+        logging.info(
+            f"Reserva cancelada -> "
+            f"{self.cliente} | {self.servicio}"
+        )
+
+    def __str__(self):
+
+        return (
+            f"Reserva("
+            f"{self.cliente}, "
+            f"{self.servicio}, "
+            f"{self.estado})"
+        )
+
+
+# sistema general
+
+class SistemaReservas:
+
+    def __init__(self):
+
+        self.clientes = []
+        self.servicios = []
+        self.reservas = []
+
+    def agregar_cliente(self, cliente):
+
+        if not isinstance(cliente, Cliente):
+            raise ClienteError("Objeto cliente inválido")
+
+        self.clientes.append(cliente)
+
+    def agregar_servicio(self, servicio):
+
+        if not isinstance(servicio, Servicio):
+            raise ServicioError("Objeto servicio inválido")
+
+        self.servicios.append(servicio)
+
+    def agregar_reserva(self, reserva):
+
+        if not isinstance(reserva, Reserva):
+            raise ReservaError("Objeto reserva inválido")
+
+        self.reservas.append(reserva)
+
+    def mostrar_reservas(self):
+
+        for reserva in self.reservas:
+            print(reserva)
+
+
+# pruebas del sistema
+
+if __name__ == "__main__":
+
+    sistema = SistemaReservas()
+
+    # operación 1
+    try:
+        cliente1 = Cliente("Juan Pérez", "juan@gmail.com")
+        sistema.agregar_cliente(cliente1)
+    except Exception as e:
+        logging.error(e)
+
+    # operación 2
+    try:
+        cliente2 = Cliente("", "correo_invalido")
+        sistema.agregar_cliente(cliente2)
+    except Exception as e:
+        logging.error(e)
+
+    # operación 3
+    try:
+        sala = ReservaSala("Sala Ejecutiva", 100)
+        sistema.agregar_servicio(sala)
+    except Exception as e:
+        logging.error(e)
+
+    # operación 4
+    try:
+        proyector = AlquilerEquipo("Proyector", 50)
+        sistema.agregar_servicio(proyector)
+    except Exception as e:
+        logging.error(e)
+
+    # operación 5
+    try:
+        asesoria = AsesoriaEspecializada("Consultoría TI", 200)
+        sistema.agregar_servicio(asesoria)
+    except Exception as e:
+        logging.error(e)
+
+    # operación 6
+    try:
+        reserva1 = Reserva(cliente1, sala, 3)
+        print("Costo:", reserva1.confirmar())
+        sistema.agregar_reserva(reserva1)
+    except Exception as e:
+        logging.error(e)
+
+    # operación 7
+    try:
+        reserva2 = Reserva(cliente1, proyector, -5)
+        sistema.agregar_reserva(reserva2)
+    except Exception as e:
+        logging.error(e)
+
+    # operación 8
+    try:
+        proyector.disponible = False
+        reserva3 = Reserva(cliente1, proyector, 2)
+        sistema.agregar_reserva(reserva3)
+    except Exception as e:
+        logging.error(e)
+
+    # operación 9
+    try:
+        reserva4 = Reserva(cliente1, asesoria, 2)
+        print("Costo:", reserva4.confirmar())
+        sistema.agregar_reserva(reserva4)
+    except Exception as e:
+        logging.error(e)
+
+    # operación 10
+    try:
+        reserva1.cancelar()
+    except Exception as e:
+        logging.error(e)
+
+    # operación 11
+    try:
+        print(
+            proyector.calcular_costo(
+                dias="cinco"
+            )
+        )
+    except Exception as e:
+        logging.error(e)
+
+    # operación 12
+    try:
+        laptop = AlquilerEquipo("Laptop", -100)
+        sistema.agregar_servicio(laptop)
+    except Exception as e:
+        logging.error(e)
+
+    print("\nRESERVAS")
+    sistema.mostrar_reservas()
